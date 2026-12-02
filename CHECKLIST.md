@@ -9,12 +9,12 @@ Owner: **futureselfstall@gmail.com** · GitHub **futureselfstall/Futureselfstole
 |---|---|---|
 | **Frontend** | Next.js 16 + React 19 + Tailwind CSS 4 | ✅ Built, phone-first, tested |
 | **Video recording** | Browser MediaRecorder (phone camera) | ✅ Built, tested with a test camera. 🟡 Real iPhone/Android test after going live |
-| **Database** | Supabase Postgres, stall project `jppjsiobavcorpnehnig` | ✅ Created, locked to the server only. 🟡 Run `002_delivery_time.sql` for the time picker |
+| **Database** | Supabase Postgres, stall project `jppjsiobavcorpnehnig` | ✅ Created, updated for times, locked to the server only, tested live |
 | **Video storage** | Supabase Storage, private `videos` bucket, 15 MB max | ✅ Created and tested |
-| **Timer** | Date + time picker, any time up to 1 year ahead | ✅ Built. 🟡 Saving it needs `002_delivery_time.sql` |
-| **Scheduler** | Supabase pg_cron every 5 minutes + Vercel daily backup | ✅ Built. ⬜ Turned on after going live (DEPLOY.md, step 6) |
+| **Timer** | Date + time picker, any time up to 1 year ahead | ✅ Built and tested live |
+| **Scheduler** | Supabase pg_cron every 5 minutes + Vercel daily backup | ✅ Built, tested by hand. ⬜ Paste `003` SQL to switch on the 5-minute timer |
 | **Email sending** | Gmail (futureselfstall@gmail.com) via Nodemailer | ✅ Tested: 4 emails arrived |
-| **Hosting** | Vercel (free) | ⬜ Push the code, then import on Vercel (DEPLOY.md, steps 4–6) |
+| **Hosting** | Vercel (free): https://futureselfstole.vercel.app | ✅ Live, 7 settings added, tested |
 
 ## Features
 
@@ -38,11 +38,12 @@ Owner: **futureselfstall@gmail.com** · GitHub **futureselfstall/Futureselfstole
 
 - [x] Stall Supabase project created
 - [x] Supabase keys and Gmail app password added to `.env.local`
-- [ ] **A.** Supabase **SQL Editor**: run `supabase/002_delivery_time.sql` (adds the time)
-- [ ] **B.** Switch the terminal to futureselfstall, then push (DEPLOY.md, step 4)
-- [ ] **C.** Vercel: import `Futureselfstole` and add the 7 settings (step 5)
-- [ ] **D.** Set `SITE_URL` to the live link and redeploy (step 6)
-- [ ] **E.** Run `./scripts/scheduler-sql.sh <live link>` and paste the result in Supabase SQL Editor (step 6)
+- [x] **A.** Ran `002_delivery_time.sql` (adds the time)
+- [x] **B.** Pushed to github.com/futureselfstall/Futureselfstole as futureselfstall
+- [x] **C.** Imported on Vercel, 7 settings added
+- [x] **D.** `SITE_URL` = https://futureselfstole.vercel.app, redeployed
+- [x] Live test: a message and a video sealed on the live site (test camera)
+- [ ] **E.** Paste the 5-minute timer SQL in Supabase SQL Editor (already on your clipboard via `./scripts/scheduler-sql.sh https://futureselfstole.vercel.app`)
 - [ ] **F.** Test on a real iPhone and Android phone: a message and a video for 15 minutes from now (step 7)
-- [ ] **G.** Make and print the QR code (step 8)
+- [x] **G.** QR code made: `stall-qr-code.png` and `stall-qr-code.svg` (in the folder above `website`). ⬜ Scan-test it, then print
 - [ ] Yash deletes the old empty `future-self` project on his own Supabase account
