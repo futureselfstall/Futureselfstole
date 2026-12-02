@@ -89,9 +89,18 @@ export default function FutureSelfForm() {
         <h1 className="font-serif text-3xl font-semibold">Your {sealed.mode} is sealed.</h1>
         <p className="mt-3 font-serif text-xl text-accent-dark">Arrives on {formatWhen(sealed.when)}</p>
         <p className="mt-4 max-w-[34ch] text-muted">
-          We&apos;ll send it to <span className="font-medium text-ink">{sealed.email}</span>. If you don&apos;t see our
-          confirmation email, check your spam folder and mark it &quot;Not spam&quot;.
+          We&apos;ll send it to <span className="font-medium text-ink">{sealed.email}</span>.
         </p>
+
+        <div className="mt-6 w-full rounded-2xl border-2 border-accent bg-card p-4 text-left">
+          <p className="font-semibold">Do this now so your future email isn&apos;t lost in Spam:</p>
+          <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-[15px] leading-snug">
+            <li>Open <b>Gmail</b>. We just sent you an email: &quot;Your {sealed.mode} to your future self is saved&quot;.</li>
+            <li>Not in your Inbox? Open the <b>Spam</b> folder, open the email and tap <b>Not spam</b>.</li>
+            <li><b>Reply</b> to it with &quot;got it&quot;. This tells Gmail to trust us.</li>
+          </ol>
+        </div>
+
         <button type="button" onClick={reset} className="mt-8 rounded-full border border-accent px-6 py-3 font-semibold text-accent-dark">
           Write another one
         </button>
