@@ -30,6 +30,8 @@ create index letters_email_created_idx on public.letters (email, created_at);
 -- Locked down: no public access. Only the website's server (secret key) can read or write.
 alter table public.letters enable row level security;
 revoke all on public.letters from anon, authenticated;
+-- New Supabase projects don't grant this automatically: let the server (secret key) use the table.
+grant select, insert, update, delete on public.letters to service_role;
 
 -- Private bucket for videos, max 15 MB each.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
