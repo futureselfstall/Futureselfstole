@@ -1,5 +1,27 @@
+import { timingSafeEqual } from "node:crypto";
 import { db, VIDEO_BUCKET } from "@/lib/server/supabase";
 import { sendMessageLetter, sendVideoLetter } from "@/lib/server/mailer";
+
+function same(a: string, b: string) {
+  const x = Buffer.from(a);
+  const y = Buffer.from(b);
+  return x.length === y.length && timingSafeEqual(x, y);
+}
+
+/**
+ * Two callers are allowed:
+ *  - Vercel's daily backup cron, which sends CRON_SECRET (set in Vercel settings).
+ *  - Supabase's 5-minute timer, which sends a token the database generated itself
+ *    (table scheduler_config, see supabase/003_scheduler.sql), so nobody has to copy it by hand.
+ */
+async function isAuthorized(header: string, supabase: ReturnType<typeof db>) {
+  const token = header.startsWith("Bearer ") ? header.slice(7) : "";
+  if (token.length < 32) return false;
+  const secret = process.env.CRON_SECRET;
+  if (secret && same(token, secret)) return true;
+  const { data } = await supabase.from("scheduler_config").select("token").eq("id", 1).maybeSingle();
+  return !!data?.token && same(token, data.token);
+}
 
 // Vercel's free plan allows up to 60 seconds per run.
 export const maxDuration = 60;
@@ -31,13 +53,12 @@ type Letter = {
  *  3. Removes uploaded videos that were never sealed.
  */
 export async function GET(req: Request) {
-  const secret = process.env.CRON_SECRET;
-  if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) {
+  const supabase = db();
+  if (!(await isAuthorized(req.headers.get("authorization") ?? "", supabase))) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   const started = Date.now();
-  const supabase = db();
   const report = { sent: 0, failed: 0, retryLater: 0, left: 0, videosExpired: 0, orphansRemoved: 0, errors: [] as string[] };
 
   // ---- 1. Deliver ----

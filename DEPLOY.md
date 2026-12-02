@@ -101,13 +101,7 @@ gh auth switch --user gyash7995-oss
 
 1. Copy the live link, for example `https://futureselfstole.vercel.app`.
 2. In Vercel, go to **Settings → Environment Variables**, set `SITE_URL` to that link, then **Deployments → ⋯ → Redeploy**.
-3. **Turn on the every-5-minutes timer (Supabase pg_cron).** This is what delivers at the exact time people pick, for example 3:00 AM. In Terminal, using your live link:
-
-   ```bash
-   cd ~/Desktop/future-self-letters/website && ./scripts/scheduler-sql.sh https://YOUR-SITE.vercel.app
-   ```
-
-   It copies the SQL to your clipboard. In Supabase, open **SQL Editor → New query**, paste, and click **Run**. The last result should show `deliver-letters | */5 * * * *`.
+3. **Turn on the every-5-minutes timer (Supabase pg_cron).** This is what delivers at the exact time people pick. In Supabase, open **SQL Editor → New query**, paste everything from [`supabase/003_scheduler.sql`](supabase/003_scheduler.sql), and click **Run**. The last result should show `deliver-letters | */5 * * * * | true`. The file has no secrets in it: the database makes its own token. If the website address ever changes, edit the address in that file and run it again.
 4. In Vercel, **Settings → Cron Jobs** shows `/api/cron/deliver` once a day (03:30 UTC). That's only a **backup** in case the Supabase timer ever stops.
 
 ## Step 7: Test the live site on a real phone

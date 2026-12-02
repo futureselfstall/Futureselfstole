@@ -43,7 +43,7 @@ Owner: **futureselfstall@gmail.com** · GitHub **futureselfstall/Futureselfstole
 - [x] **C.** Imported on Vercel, 7 settings added
 - [x] **D.** `SITE_URL` = https://futureselfstole.vercel.app, redeployed
 - [x] Live test: a message and a video sealed on the live site (test camera)
-- [ ] **E.** Paste the 5-minute timer SQL in Supabase SQL Editor (already on your clipboard via `./scripts/scheduler-sql.sh https://futureselfstole.vercel.app`)
+- [ ] **E.** Run `supabase/003_scheduler.sql` in Supabase SQL Editor (no secrets in it)
 - [ ] **F.** Test on a real iPhone and Android phone: a message and a video for 15 minutes from now (step 7)
 - [x] **G.** QR code made: `stall-qr-code.png` and `stall-qr-code.svg` (in the folder above `website`). ⬜ Scan-test it, then print
 - [ ] Yash deletes the old empty `future-self` project on his own Supabase account
