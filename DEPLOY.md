@@ -16,6 +16,7 @@ Do the steps in order. Never paste a secret (Supabase secret key, Gmail app pass
    - **Plan:** Free
 3. Wait about 1 minute until it says the project is ready.
 4. Open **SQL Editor → New query**, paste everything from [`supabase/schema.sql`](supabase/schema.sql), and click **Run**. You should see "Success".
+   - **Already ran the old `schema.sql` before the time picker was added?** Run [`supabase/002_delivery_time.sql`](supabase/002_delivery_time.sql) the same way instead.
 5. Open **Project Settings → API Keys**. You need three values:
    - **Project URL**: `https://xxxx.supabase.co` (also on the project home page)
    - **Publishable key**: `sb_publishable_…`
@@ -100,7 +101,14 @@ gh auth switch --user gyash7995-oss
 
 1. Copy the live link, for example `https://futureselfstole.vercel.app`.
 2. In Vercel, go to **Settings → Environment Variables**, set `SITE_URL` to that link, then **Deployments → ⋯ → Redeploy**.
-3. In **Settings → Cron Jobs**, you should see `/api/cron/deliver` scheduled daily at 03:30 UTC, which is **9:00 AM India time**.
+3. **Turn on the every-5-minutes timer (Supabase pg_cron).** This is what delivers at the exact time people pick, for example 3:00 AM. In Terminal, using your live link:
+
+   ```bash
+   cd ~/Desktop/future-self-letters/website && ./scripts/scheduler-sql.sh https://YOUR-SITE.vercel.app
+   ```
+
+   It copies the SQL to your clipboard. In Supabase, open **SQL Editor → New query**, paste, and click **Run**. The last result should show `deliver-letters | */5 * * * *`.
+4. In Vercel, **Settings → Cron Jobs** shows `/api/cron/deliver` once a day (03:30 UTC). That's only a **backup** in case the Supabase timer ever stops.
 
 ## Step 7: Test the live site on a real phone
 
@@ -109,10 +117,11 @@ gh auth switch --user gyash7995-oss
 | Message | Open the live link on a phone, write a message to futureselfstall@gmail.com, pick tomorrow | "Sealed" screen + confirmation email |
 | Video | Switch to Video, record 10 seconds, pick tomorrow | "Sealed" screen + confirmation email |
 | iPhone and Android | Repeat the video test on both | Both work |
-| Delivery | Next day after 9 AM, check futureselfstall@gmail.com | Message email + video email with a "Watch your video" button |
+| Delivery at a time | Seal a message for **15 minutes from now** | It arrives within about 5 minutes of that time |
+| Video delivery | Seal a video for 15 minutes from now | Email with a "Watch your video" button that plays the video |
 | Video link | Tap "Watch your video" | Video plays |
 
-To test delivery without waiting, trigger the daily job by hand (`CRON_SECRET` is in `.env.local`). It only sends letters whose date is **today or earlier**. To try it, change a test letter's `deliver_on` to today in Supabase **Table Editor → letters**, then:
+To trigger delivery by hand instead of waiting for the timer (`CRON_SECRET` is in `.env.local`). It only sends letters whose time has already passed:
 
 ```bash
 curl -H "Authorization: Bearer <CRON_SECRET>" https://<your-project>.vercel.app/api/cron/deliver
@@ -127,10 +136,11 @@ Turn the live link into a QR code (for example with Canva's QR code app), and pr
 ## How it works
 
 - **Seal:** the letter is saved in the Supabase `letters` table. A video uploads straight to the private `videos` storage. A confirmation email is sent from futureselfstall@gmail.com.
-- **Every day at 9:00 AM IST** (Vercel cron): letters due today are emailed.
+- **Every 5 minutes** (Supabase pg_cron → `/api/cron/deliver`): letters whose chosen date **and time** have arrived are emailed, so they arrive within about 5 minutes of the time picked. Vercel runs the same job once a day as a backup. Each letter is "claimed" first, so it can never be sent twice.
   - **Messages** are deleted from the database right after sending.
   - **Videos** are sent as a private link (`/v/<token>`) and deleted **30 days** after sending.
   - Uploads that were never sealed are removed after 48 hours.
-  - If sending fails, the job retries on the next 2 daily runs. After that the letter is marked `failed` with the reason in `last_error`.
+  - If sending fails, it's retried an hour later, up to 3 tries. After that it's marked `failed` with the reason in `last_error`.
 - **Limits (free plans):** about 180 one-minute videos fit in 1 GB of storage. Gmail allows 500 emails a day. One email address can seal up to 5 letters a day.
-- **Keeping it alive:** free Supabase projects pause after 7 days without use. The daily job uses the database every day, which keeps it active. Check the Supabase dashboard once a month anyway.
+- **Times:** people pick the time on their own phone. Emails show the time in India time.
+- **Keeping it alive:** free Supabase projects pause after 7 days without use. The 5-minute timer uses the database all day, which keeps it active. Check the Supabase dashboard once a month anyway.

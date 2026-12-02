@@ -41,3 +41,10 @@ yarn-error.log*
 next-env.d.ts
 
 !.env.example
+
+# filled-in SQL with secrets
+*.local.sql
+
+# editor swap files
+*.swp
+*.swo

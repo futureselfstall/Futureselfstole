@@ -1,6 +1,6 @@
 import "server-only";
 import nodemailer from "nodemailer";
-import { formatDeliverOn } from "./validate";
+import { formatDeliverAt } from "./validate";
 
 const FROM_NAME = "Dear Future Me";
 
@@ -32,9 +32,9 @@ function siteUrl() {
 }
 
 /** Sent right after someone seals a message or video. Does not include the content: that's the surprise. */
-export async function sendConfirmation(to: string, kind: "message" | "video", deliverOn: string) {
+export async function sendConfirmation(to: string, kind: "message" | "video", deliverAt: string) {
   const { mailer, from, sender } = transport();
-  const date = formatDeliverOn(deliverOn);
+  const date = formatDeliverAt(deliverAt);
   await mailer.sendMail({
     from,
     to,

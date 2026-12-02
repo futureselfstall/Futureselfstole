@@ -1,9 +1,11 @@
 import { db, VIDEO_BUCKET } from "@/lib/server/supabase";
 import { sendMessageLetter, sendVideoLetter } from "@/lib/server/mailer";
-import { todayKey } from "@/lib/server/validate";
 
 // Vercel's free plan allows up to 60 seconds per run.
 export const maxDuration = 60;
+
+const RETRY_AFTER_MINUTES = 60; // a failed letter is tried again an hour later
+const STUCK_MINUTES = 15; // a "sending" letter older than this was interrupted; put it back in the queue
 
 const TIME_BUDGET_MS = 45_000; // stop sending with time to spare; leftovers go out on the next run
 const MAX_ATTEMPTS = 3;
@@ -22,8 +24,9 @@ type Letter = {
 };
 
 /**
- * Runs once a day at 9:00 AM India time (see vercel.json).
- *  1. Sends every letter whose date has arrived.
+ * Called every 5 minutes by Supabase's scheduler (pg_cron, see supabase/003_scheduler.sql),
+ * plus once a day by Vercel as a backup (vercel.json).
+ *  1. Sends every letter whose delivery time has arrived.
  *  2. Deletes delivered messages right away, and delivered videos after 30 days.
  *  3. Removes uploaded videos that were never sealed.
  */
@@ -38,12 +41,20 @@ export async function GET(req: Request) {
   const report = { sent: 0, failed: 0, retryLater: 0, left: 0, videosExpired: 0, orphansRemoved: 0, errors: [] as string[] };
 
   // ---- 1. Deliver ----
+  const now = new Date();
+  // Put back letters whose earlier run was interrupted mid-send.
+  await supabase
+    .from("letters")
+    .update({ status: "pending" })
+    .eq("status", "sending")
+    .lt("claimed_at", new Date(now.getTime() - STUCK_MINUTES * 60_000).toISOString());
+
   const { data: due, error } = await supabase
     .from("letters")
     .select("id, kind, email, message, video_path, view_token, attempts, created_at")
     .eq("status", "pending")
-    .lte("deliver_on", todayKey())
-    .order("deliver_on", { ascending: true })
+    .lte("deliver_at", now.toISOString())
+    .order("deliver_at", { ascending: true })
     .limit(200);
   if (error) return Response.json({ error: error.message }, { status: 500 });
 
@@ -52,6 +63,15 @@ export async function GET(req: Request) {
       report.left++;
       continue;
     }
+    // Claim it first, so two overlapping runs can never send the same letter twice.
+    const { data: claimed } = await supabase
+      .from("letters")
+      .update({ status: "sending", claimed_at: new Date().toISOString() })
+      .eq("id", l.id)
+      .eq("status", "pending")
+      .select("id");
+    if (!claimed?.length) continue;
+
     try {
       if (l.kind === "message") {
         await sendMessageLetter(l.email, l.message ?? "", new Date(l.created_at));
@@ -67,7 +87,12 @@ export async function GET(req: Request) {
       const giveUp = attempts >= MAX_ATTEMPTS;
       await supabase
         .from("letters")
-        .update({ attempts, last_error: String(e).slice(0, 300), status: giveUp ? "failed" : "pending" })
+        .update({
+          attempts,
+          last_error: String(e).slice(0, 300),
+          status: giveUp ? "failed" : "pending",
+          deliver_at: new Date(Date.now() + RETRY_AFTER_MINUTES * 60_000).toISOString(),
+        })
         .eq("id", l.id);
       if (giveUp) report.failed++;
       else report.retryLater++;

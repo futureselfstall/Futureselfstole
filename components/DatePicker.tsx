@@ -80,7 +80,7 @@ export default function DatePicker({ value, onChange }: { value: string | null; 
       </div>
 
       <p className="mt-2 border-t border-line pt-2.5 text-center text-sm text-muted">
-        {value ? <>Arrives on <span className="font-semibold text-ink">{formatLong(value)}</span></> : "Pick any day up to one year from now"}
+        {value ? <>Day: <span className="font-semibold text-ink">{formatLong(value)}</span></> : "Pick any day up to one year from now"}
       </p>
     </div>
   );

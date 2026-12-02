@@ -1,5 +1,6 @@
 -- Dear Future Me: database setup.
--- Run this once in a new Supabase project: Dashboard -> SQL Editor -> New query -> paste -> Run.
+-- Run this once in a NEW Supabase project: Dashboard -> SQL Editor -> New query -> paste -> Run.
+-- (Already ran the old version? Run 002_delivery_time.sql instead.)
 
 -- One row per message or video waiting to be delivered.
 create table public.letters (
@@ -9,12 +10,14 @@ create table public.letters (
   message       text check (message is null or char_length(message) <= 2000),
   video_path    text unique,
   view_token    uuid not null unique default gen_random_uuid(),
-  deliver_on    date not null,
-  status        text not null default 'pending' check (status in ('pending', 'sent', 'failed')),
+  deliver_at    timestamptz not null,
+  status        text not null default 'pending',
+  claimed_at    timestamptz,
   attempts      int  not null default 0,
   last_error    text,
   sent_at       timestamptz,
   created_at    timestamptz not null default now(),
+  constraint letters_status_check check (status in ('pending', 'sending', 'sent', 'failed')),
   constraint letter_has_content check (
     (kind = 'message' and message is not null and video_path is null) or
     (kind = 'video'   and video_path is not null and message is null)
@@ -23,7 +26,7 @@ create table public.letters (
 
 comment on table public.letters is 'Future-self messages and videos. Messages are deleted right after delivery; videos 30 days after.';
 
-create index letters_due_idx on public.letters (deliver_on) where status = 'pending';
+create index letters_due_idx on public.letters (deliver_at) where status in ('pending', 'sending');
 create index letters_sent_idx on public.letters (sent_at) where status = 'sent';
 create index letters_email_created_idx on public.letters (email, created_at);
 

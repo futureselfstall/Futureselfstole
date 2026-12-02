@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 export type Submission = {
   mode: "message" | "video";
   email: string;
-  deliverOn: string; // YYYY-MM-DD
+  deliverAt: string; // exact moment, ISO format
   message?: string;
   video?: Blob;
 };
@@ -40,7 +40,7 @@ export async function submitLetter(s: Submission): Promise<void> {
   await post("/api/letters", {
     kind: s.mode,
     email: s.email,
-    deliverOn: s.deliverOn,
+    deliverAt: s.deliverAt,
     message: s.mode === "message" ? s.message : undefined,
     videoPath,
   });

@@ -5,7 +5,8 @@ import ModeToggle, { type Mode } from "./ModeToggle";
 import ChatBox from "./ChatBox";
 import DatePicker, { DatePickerSkeleton } from "./DatePicker";
 import VideoRecorder from "./VideoRecorder";
-import { formatLong } from "@/lib/dates";
+import TimePicker from "./TimePicker";
+import { combine, formatWhen, maxDate, MIN_LEAD_MINUTES } from "@/lib/dates";
 import { submitLetter } from "@/lib/submit";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -28,9 +29,10 @@ export default function FutureSelfForm() {
   const [message, setMessage] = useState("");
   const [video, setVideo] = useState<Blob | null>(null);
   const [date, setDate] = useState<string | null>(null);
+  const [time, setTime] = useState("09:00");
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
-  const [sealed, setSealed] = useState<{ email: string; date: string; mode: Mode } | null>(null);
+  const [sealed, setSealed] = useState<{ email: string; when: Date; mode: Mode } | null>(null);
 
   async function seal() {
     setError("");
@@ -39,16 +41,23 @@ export default function FutureSelfForm() {
     if (mode === "message" && !message) return setError("Write your message and tap the arrow to add it.");
     if (mode === "video" && !video) return setError("Record your video first.");
     if (!date) return setError("Pick the day it should arrive.");
+    const when = combine(date, time);
+    if (when.getTime() < Date.now() + MIN_LEAD_MINUTES * 60_000) {
+      return setError(`Pick a time at least ${MIN_LEAD_MINUTES} minutes from now.`);
+    }
+    const latest = maxDate();
+    latest.setHours(23, 59, 59, 999);
+    if (when > latest) return setError("Pick a day within one year from today.");
 
     setSending(true);
     try {
       await submitLetter({
         mode,
         email: cleanEmail,
-        deliverOn: date,
+        deliverAt: when.toISOString(),
         ...(mode === "message" ? { message } : { video: video! }),
       });
-      setSealed({ email: cleanEmail, date, mode });
+      setSealed({ email: cleanEmail, when, mode });
       window.scrollTo({ top: 0 });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong. Try again.");
@@ -62,6 +71,7 @@ export default function FutureSelfForm() {
     setMessage("");
     setVideo(null);
     setDate(null);
+    setTime("09:00");
     setEmail("");
     setMode("message");
   }
@@ -77,7 +87,7 @@ export default function FutureSelfForm() {
           <div className="absolute top-11 left-1/2 size-8 -translate-x-1/2 rounded-full bg-accent" />
         </div>
         <h1 className="font-serif text-3xl font-semibold">Your {sealed.mode} is sealed.</h1>
-        <p className="mt-3 font-serif text-xl text-accent-dark">Arrives on {formatLong(sealed.date)}</p>
+        <p className="mt-3 font-serif text-xl text-accent-dark">Arrives on {formatWhen(sealed.when)}</p>
         <p className="mt-4 max-w-[34ch] text-muted">
           We&apos;ll send it to <span className="font-medium text-ink">{sealed.email}</span>. If you don&apos;t see our
           confirmation email, check your spam folder and mark it &quot;Not spam&quot;.
@@ -126,6 +136,12 @@ export default function FutureSelfForm() {
         <Suspense fallback={<DatePickerSkeleton />}>
           <DatePicker value={date} onChange={setDate} />
         </Suspense>
+        <TimePicker value={time} onChange={setTime} />
+        {date && (
+          <p className="text-center text-sm text-muted">
+            Arrives on <span className="font-semibold text-ink">{formatWhen(combine(date, time))}</span>
+          </p>
+        )}
       </Step>
 
       {error && (
