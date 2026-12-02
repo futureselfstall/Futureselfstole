@@ -1,0 +1,109 @@
+import { db, VIDEO_BUCKET } from "@/lib/server/supabase";
+import { sendMessageLetter, sendVideoLetter } from "@/lib/server/mailer";
+import { todayKey } from "@/lib/server/validate";
+
+// Vercel's free plan allows up to 60 seconds per run.
+export const maxDuration = 60;
+
+const TIME_BUDGET_MS = 45_000; // stop sending with time to spare; leftovers go out on the next run
+const MAX_ATTEMPTS = 3;
+const VIDEO_KEEP_DAYS = 30;
+const ORPHAN_HOURS = 48; // uploaded but never sealed
+
+type Letter = {
+  id: string;
+  kind: "message" | "video";
+  email: string;
+  message: string | null;
+  video_path: string | null;
+  view_token: string;
+  attempts: number;
+  created_at: string;
+};
+
+/**
+ * Runs once a day at 9:00 AM India time (see vercel.json).
+ *  1. Sends every letter whose date has arrived.
+ *  2. Deletes delivered messages right away, and delivered videos after 30 days.
+ *  3. Removes uploaded videos that were never sealed.
+ */
+export async function GET(req: Request) {
+  const secret = process.env.CRON_SECRET;
+  if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) {
+    return Response.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const started = Date.now();
+  const supabase = db();
+  const report = { sent: 0, failed: 0, retryLater: 0, left: 0, videosExpired: 0, orphansRemoved: 0, errors: [] as string[] };
+
+  // ---- 1. Deliver ----
+  const { data: due, error } = await supabase
+    .from("letters")
+    .select("id, kind, email, message, video_path, view_token, attempts, created_at")
+    .eq("status", "pending")
+    .lte("deliver_on", todayKey())
+    .order("deliver_on", { ascending: true })
+    .limit(200);
+  if (error) return Response.json({ error: error.message }, { status: 500 });
+
+  for (const l of (due ?? []) as Letter[]) {
+    if (Date.now() - started > TIME_BUDGET_MS) {
+      report.left++;
+      continue;
+    }
+    try {
+      if (l.kind === "message") {
+        await sendMessageLetter(l.email, l.message ?? "", new Date(l.created_at));
+        // Delivered: remove the message from the database completely.
+        await supabase.from("letters").delete().eq("id", l.id);
+      } else {
+        await sendVideoLetter(l.email, l.view_token, new Date(l.created_at));
+        await supabase.from("letters").update({ status: "sent", sent_at: new Date().toISOString(), last_error: null }).eq("id", l.id);
+      }
+      report.sent++;
+    } catch (e) {
+      const attempts = l.attempts + 1;
+      const giveUp = attempts >= MAX_ATTEMPTS;
+      await supabase
+        .from("letters")
+        .update({ attempts, last_error: String(e).slice(0, 300), status: giveUp ? "failed" : "pending" })
+        .eq("id", l.id);
+      if (giveUp) report.failed++;
+      else report.retryLater++;
+      report.errors.push(`${l.id}: ${String(e).slice(0, 120)}`);
+    }
+  }
+
+  // ---- 2. Delete videos 30 days after delivery ----
+  const cutoff = new Date(Date.now() - VIDEO_KEEP_DAYS * 86400_000).toISOString();
+  const { data: old } = await supabase
+    .from("letters")
+    .select("id, video_path")
+    .eq("status", "sent")
+    .lt("sent_at", cutoff)
+    .limit(500);
+  if (old?.length) {
+    const paths = old.map((r) => r.video_path).filter((p): p is string => !!p);
+    if (paths.length) await supabase.storage.from(VIDEO_BUCKET).remove(paths);
+    await supabase.from("letters").delete().in("id", old.map((r) => r.id));
+    report.videosExpired = old.length;
+  }
+
+  // ---- 3. Remove uploads that were never sealed ----
+  const { data: files } = await supabase.storage.from(VIDEO_BUCKET).list("", { limit: 1000 });
+  const orphanCutoff = Date.now() - ORPHAN_HOURS * 3600_000;
+  const oldFiles = (files ?? []).filter((f) => f.id && f.created_at && Date.parse(f.created_at) < orphanCutoff).map((f) => f.name);
+  if (oldFiles.length) {
+    const { data: used } = await supabase.from("letters").select("video_path").in("video_path", oldFiles);
+    const keep = new Set((used ?? []).map((r) => r.video_path));
+    const orphans = oldFiles.filter((n) => !keep.has(n));
+    if (orphans.length) {
+      await supabase.storage.from(VIDEO_BUCKET).remove(orphans);
+      report.orphansRemoved = orphans.length;
+    }
+  }
+
+  console.info("delivery run", report);
+  return Response.json(report);
+}
